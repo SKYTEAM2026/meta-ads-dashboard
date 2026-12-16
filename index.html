@@ -1077,7 +1077,7 @@ function getActiveDateRange() {
     const { since, until } = state.customRange;
     if (since && until) return { since, until };
     const today = new Date();
-    const fmt = d => d.toISOString().slice(0, 10);
+    const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;   // 로컬(KST) 기준 — toISOString은 UTC라 새벽 0~9시엔 하루 밀림
     const sub = n => { const d = new Date(today); d.setDate(d.getDate() - n); return fmt(d); };
     const presetMap = {
         today:      { since: fmt(today),   until: fmt(today) },
@@ -1194,6 +1194,16 @@ function parseCafe24CSV(text) {
 
     if (state.dailyData) renderLineChart(state.dailyData);
     if (state.creativeInsights) renderCreativeTable(state.creativeInsights, state.adMap || {});
+}
+
+// 틱톡/구글 표의 '실제 ROAS' 매출 합산 기간 = 표 광고비와 같은 기간.
+// 날짜 칸이 비면 불러온 라이브 데이터(프리셋 기간)의 실제 날짜 범위를 사용 — 예전엔 전체(30일치 매출)를 더해 ROAS가 수십 배로 부풀었음.
+function _tblRange(pre) {
+    const f = document.getElementById(pre + 'DateFrom').value, t = document.getElementById(pre + 'DateTo').value;
+    const raw = pre === 'tt' ? (typeof tiktokRawRows !== 'undefined' ? tiktokRawRows : []) : (typeof googleRawRows !== 'undefined' ? googleRawRows : []);
+    let lo = null, hi = null;
+    for (const r of raw || []) { if (!r.date) continue; const d = r.date.replace(/[\/.]/g, '-'); if (!lo || d < lo) lo = d; if (!hi || d > hi) hi = d; }
+    return { since: f || lo || '0000-01-01', until: t || hi || '9999-12-31' };
 }
 
 function sumTermRevenue(termData, since, until) {
@@ -3751,8 +3761,8 @@ function toggleTiktokCampaignRow(row) {
 
     const rows = tiktokFilteredRawRows.filter(r => r.campaign === campaignName);
     const ttCafe24 = { lookup: ttTermData, campaignName,
-        since: document.getElementById('ttDateFrom').value || '0000-01-01',
-        until: document.getElementById('ttDateTo').value || '9999-12-31' };
+        since: _tblRange('tt').since,
+        until: _tblRange('tt').until };
     renderTiktokDetailKpis(rows, 'ttDailyKpiRow', 'daily');
     renderTiktokDailyChart(rows);
     if (tiktokHasDate) {
@@ -3774,8 +3784,8 @@ function renderTiktokCreative(campaignName) {
     const all = tiktokFilteredRawRows.filter(r => r.campaign === campaignName);
     const rows = _filterCreativeByStatus(all, tiktokCreativeStatusFilter);
     const ttCafe24 = { lookup: ttTermData, campaignName,
-        since: document.getElementById('ttDateFrom').value || '0000-01-01',
-        until: document.getElementById('ttDateTo').value || '9999-12-31' };
+        since: _tblRange('tt').since,
+        until: _tblRange('tt').until };
     renderTiktokDetailKpis(rows, 'ttCreativeKpiRow', 'creative');
     if (tiktokHasAdName) {
         renderCsvCreativeTable(rows, 'ttCreativeTbody', 'ttCreativeTfoot', 'ttCreativeNoData', '#FE2C55', ttCafe24);
@@ -3817,8 +3827,8 @@ function toggleGoogleCampaignRow(row) {
     const rows = googleFilteredRawRows.filter(r => r.campaign === campaignName);
     const dateRows = rows.filter(r => r.date);
     const ggCafe24 = { lookup: ggTermData, campaignName,
-        since: document.getElementById('ggDateFrom').value || '0000-01-01',
-        until: document.getElementById('ggDateTo').value || '9999-12-31' };
+        since: _tblRange('gg').since,
+        until: _tblRange('gg').until };
 
     const tr = document.createElement('tr');
     tr.className = 'gg-campaign-expanded';
@@ -3900,8 +3910,8 @@ function renderGoogleCreative(campaignName) {
     const all = googleFilteredRawRows.filter(r => r.campaign === campaignName);
     const rows = _filterCreativeByStatus(all, googleCreativeStatusFilter);
     const ggCafe24 = { lookup: ggTermData, campaignName,
-        since: document.getElementById('ggDateFrom').value || '0000-01-01',
-        until: document.getElementById('ggDateTo').value || '9999-12-31' };
+        since: _tblRange('gg').since,
+        until: _tblRange('gg').until };
     renderGoogleDetailKpis(rows, 'ggCreativeKpiRow', 'creative');
     if (googleHasAdName) {
         renderCsvCreativeTable(rows, 'ggCreativeTbody', 'ggCreativeTfoot', 'ggCreativeNoData', '#4285F4', ggCafe24);
@@ -4827,8 +4837,8 @@ function renderTiktokDashboard(data) {
     const maxCost = Math.max(...sorted.map(c=>c.cost),1);
     const canDrill = tiktokFilteredRawRows.length > 0;
     const hasTtCafe24 = Object.keys(cafe24TiktokByDate).length > 0;
-    const ttSince = document.getElementById('ttDateFrom').value || '0000-01-01';
-    const ttUntil = document.getElementById('ttDateTo').value || '9999-12-31';
+    const ttSince = _tblRange('tt').since;
+    const ttUntil = _tblRange('tt').until;
     document.getElementById('tiktokTbody').innerHTML = sorted.map(c=>{
         const ttLookup = n => { const s = n.replace(/\s*\(.*?\)\s*$/, '').trim(); const a = TIKTOK_CAMPAIGN_ALIAS[n] || TIKTOK_CAMPAIGN_ALIAS[s]; return cafe24TiktokByTerm[n] || cafe24TiktokByTerm[s] || (a ? cafe24TiktokByTerm[a] : undefined); };
         const termRev  = sumTermRevenue(ttLookup(c.name), ttSince, ttUntil);
@@ -5336,8 +5346,8 @@ function renderGoogleDashboard(data) {
         </div></div>`).join('');
     const maxCost = Math.max(...sorted.map(c=>c.cost),1);
     const canDrill = googleRawRows.length > 0;
-    const ggSince = document.getElementById('ggDateFrom').value || '0000-01-01';
-    const ggUntil = document.getElementById('ggDateTo').value || '9999-12-31';
+    const ggSince = _tblRange('gg').since;
+    const ggUntil = _tblRange('gg').until;
     let totGgRevenue = 0;
     document.getElementById('googleTbody').innerHTML = sorted.map(c=>{
         const termRev  = sumTermRevenue(ggTermData(c.name), ggSince, ggUntil);

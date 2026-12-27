@@ -3284,6 +3284,19 @@ function ggTermData(name) {
         || cafe24GoogleByTerm[name.toLowerCase()] || cafe24GoogleByTerm[s.toLowerCase()];
 }
 
+// 틱톡: 세트의 어떤 소재도 UTM과 이름이 안 맞으면(세트가 UTM 하나를 공유) 세트 단위 실매출로 대신한다.
+// 반환 {data, cost, n} — n=1이면 그 소재 값 그대로, n>1이면 세트 공통 값. 소재별로 이미 매칭되는 세트는 null.
+function ttSetInfo(campaign, adGroup, rows) {
+    const no = (String(adGroup || '').match(/^\s*(\d+)/) || [])[1];
+    if (!campaign || !no) return null;
+    const data = cafe24TiktokByTerm[campaign.replace(/\s*\(.*?\)\s*$/, '').trim().toLowerCase() + '||' + no];
+    if (!data) return null;
+    const mine = rows.filter(r => r.campaign === campaign && r.adGroup === adGroup);
+    const names = new Set(mine.map(r => r.adName));
+    if ([...names].some(n => ttTermData(n))) return null;
+    return { data, cost: mine.reduce((s, r) => s + r.cost, 0), n: names.size };
+}
+
 function renderCsvDailyTable(rows, tbodyId, tfootId, noDataId, cafe24) {
     if (!rows || rows.length === 0) {
         document.getElementById(tbodyId).innerHTML = '';
@@ -3397,7 +3410,15 @@ function renderCsvCreativeTable(rows, tbodyId, tfootId, noDataId, barColor, cafe
         const cpr  = c.conv>0 ? fCur(c.cost/c.conv) : '–';
         const roas = c.cost>0&&c.convVal>0 ? (c.convVal/c.cost*100).toFixed(1)+'%' : '–';
         const realRev  = cafe24 ? sumTermRevenue(cafe24.lookup(c.adName), cSince, cUntil) : 0;
-        const realRoas = c.cost>0 && realRev>0 ? (realRev/c.cost*100).toFixed(1)+'%' : '–';
+        let realRoas = c.cost>0 && realRev>0 ? (realRev/c.cost*100).toFixed(1)+'%' : '–', setTip = '';
+        const setInfo = cafe24 && cafe24.allRows ? ttSetInfo(cafe24.campaignName, c.adGroup, cafe24.allRows) : null;
+        if (setInfo && setInfo.cost > 0) {
+            const sRev = sumTermRevenue(setInfo.data, cSince, cUntil);
+            if (sRev > 0) {
+                realRoas = (sRev/setInfo.cost*100).toFixed(1)+'%';
+                if (setInfo.n > 1) { realRoas = '세트 ' + realRoas; setTip = `이 세트의 소재 ${setInfo.n}개가 UTM 하나를 같이 써서 소재별로 나눌 수 없음 — 세트 전체 실제 ROAS`; }
+            }
+        }
         const clickAttr = hasDate
             ? `style="cursor:pointer;" data-ad-name="${esc(c.adName)}" data-ad-group="${esc(c.adGroup)}" data-tbody="${tbodyId}" data-color="${barColor}" onclick="toggleCsvAdDaily(this)"`
             : '';
@@ -3414,7 +3435,7 @@ function renderCsvCreativeTable(rows, tbodyId, tfootId, noDataId, barColor, cafe
             <td class="text-end">${c.conv?fNum(c.conv):'–'}</td>
             <td class="text-end">${cpr}</td>
             <td class="text-end">${roas}</td>
-            <td class="text-end" style="color:${realRoas!=='–'?'#16a34a':'inherit'};font-weight:${realRoas!=='–'?'600':'normal'};">${realRoas}</td>
+            <td class="text-end" title="${esc(setTip)}" style="color:${setTip?'#64748b':realRoas!=='–'?'#16a34a':'inherit'};font-weight:${realRoas!=='–'&&!setTip?'600':'normal'};white-space:nowrap;">${realRoas}</td>
             <td class="text-end">${c.impr?fNum(c.impr):'–'}</td>
             <td class="text-end">${c.clicks?fNum(c.clicks):'–'}</td>
             <td class="text-end">${ctr}</td>
@@ -3498,7 +3519,11 @@ function toggleCsvAdDaily(tr) {
     const days = Object.values(dayMap).sort((a,b) => a.date.localeCompare(b.date));
 
     // 실제 ROAS: 플랫폼별 광고명 term, 날짜별 매출
-    const adTermData = (tbodyId.startsWith('gg') ? ggTermData : ttTermData)(adName);
+    let adTermData = (tbodyId.startsWith('gg') ? ggTermData : ttTermData)(adName);
+    if (!adTermData && tbodyId.startsWith('tt')) {   // 소재 1개짜리 세트만 세트 매출 = 소재 매출
+        const si = ttSetInfo(rawRows[0].campaign, adGroup, tiktokFilteredRawRows);
+        if (si && si.n === 1) adTermData = si.data;
+    }
 
     let tCost=0, tImpr=0, tClk=0, tConv=0, tCVal=0, tRealRev=0;
     const rowsHtml = days.map(d => {
@@ -3798,7 +3823,7 @@ function toggleTiktokCampaignRow(row) {
 function renderTiktokCreative(campaignName) {
     const all = tiktokFilteredRawRows.filter(r => r.campaign === campaignName);
     const rows = _filterCreativeByStatus(all, tiktokCreativeStatusFilter);
-    const ttCafe24 = { lookup: ttTermData, campaignName,
+    const ttCafe24 = { lookup: ttTermData, campaignName, allRows: all,
         since: _tblRange('tt').since,
         until: _tblRange('tt').until };
     renderTiktokDetailKpis(rows, 'ttCreativeKpiRow', 'creative');
@@ -4528,7 +4553,7 @@ function _tiktokRowsFromDay(data, day) {
         if (crs.length) {
             for (const cr of crs) {
                 const aSt = _normStatus(cr.operation_status ?? cr.status ?? cr.secondary_status ?? '') || cSt;
-                out.push({ date:day, campaign:cn, adGroup:'', adName:cr.name || '(소재)',
+                out.push({ date:day, campaign:cn, adGroup:cr.adgroup||'', adName:cr.name || '(소재)',
                     cost:cr.spend||0, impr:cr.impressions||0, clicks:cr.clicks||0,
                     purch:cr.purchases||0, purchVal:(cr.revenueExact!=null?cr.revenueExact:cr.revenue)||0,
                     cprDirect:0, roasDirect:0, ctr:0, cpc:0, cpm:0, status:cSt, adStatus:aSt, budget:0 });

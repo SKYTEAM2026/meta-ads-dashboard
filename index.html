@@ -1206,6 +1206,21 @@ function _tblRange(pre) {
     return { since: f || lo || '0000-01-01', until: t || hi || '9999-12-31' };
 }
 
+// ── 카드·합계 줄용 실매출: by_date는 전 브랜드 합계라 계정 하나의 광고비로 나누면 부풀려짐 ──
+// 그 계정의 캠페인명으로 찾은 매출만 더한다(같은 매출 데이터는 한 번만).
+function metaTermData(name) {
+    if (!name) return undefined;
+    const s = name.replace(/\s*\(.*?\)\s*$/, '').trim(), m = cafe24MetaByTerm;
+    return m[name] || m[name.toLowerCase()] || m[s] || m[s.toLowerCase()];
+}
+function campaignsRevenue(lookup, names, since, until) {
+    const seen = new Set((names || []).map(lookup).filter(Boolean));
+    let t = 0;
+    seen.forEach(d => { t += sumTermRevenue(d, since, until); });
+    return t;
+}
+const _metaCampaignNames = () => (state.campaigns || []).map(c => c.name);
+
 function sumTermRevenue(termData, since, until) {
     if (!termData) return 0;
     const dayDiff = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000) + 1;
@@ -1676,7 +1691,7 @@ function renderKPI(ins) {
     const cvr       = clicks > 0 ? purchases / clicks * 100 : 0;
     // 실제 ROAS = 카페24 실매출(기간합) ÷ 지출
     const _dr = getActiveDateRange();
-    const realRev = sumTermRevenue(cafe24MetaByDate, _dr.since, _dr.until);
+    const realRev = campaignsRevenue(metaTermData, _metaCampaignNames(), _dr.since, _dr.until);   // 선택 계정 캠페인만
     const realRoasPct = spend > 0 && realRev > 0 ? realRev / spend * 100 : 0;
 
     const kpis = [
@@ -1780,7 +1795,7 @@ function renderLineChart(daily) {
                         // CSV 업로드된 Meta 귀인 데이터 우선, 없으면 전체 주문 데이터
                         const hasMeta = Object.keys(cafe24MetaByDate).length > 0;
                         const revenue = hasMeta
-                            ? (cafe24MetaByDate[d.date_start] || 0)
+                            ? campaignsRevenue(metaTermData, _metaCampaignNames(), d.date_start, d.date_start)
                             : (cafe24RevenueByDate[d.date_start] || 0);
                         return spend > 0 && revenue > 0 ? (revenue / spend * 100) : 0;
                     }),
@@ -2730,7 +2745,7 @@ function renderCreativeTable(insights, adMap) {
     const totCtr  = totImpr > 0 ? (totClicks/totImpr*100).toFixed(2) + '%' : '–';
     const totRoas = totConvVal > 0 ? (totConvVal/totSpend*100).toFixed(1) + '%' : '–';
     const { since: tSince, until: tUntil } = getActiveDateRange();
-    const totMetaRevenue = sumTermRevenue(cafe24MetaByDate, tSince, tUntil);
+    const totMetaRevenue = sumTermRevenue(metaTermData(currentCampaignName), tSince, tUntil);   // 이 캠페인 매출만
     const totRealRoas = totSpend > 0 && totMetaRevenue > 0 ? (totMetaRevenue / totSpend * 100).toFixed(1) + '%' : '–';
     document.getElementById('creativeTableFoot').innerHTML = `
         <tr class="total-row">
@@ -4867,7 +4882,7 @@ function renderTiktokDashboard(data) {
     const totCpc  = totClicks>0 ? fCur(totCost/totClicks) : (totCost>0&&totCpcW>0?fCur(totCpcW/totCost):'–');
     const totCpm  = totImpr>0 ? fCur(totCost/totImpr*1000) : (totCost>0&&totCpmW>0?fCur(totCpmW/totCost):'–');
     const totRoas = totCost>0&&totPVal>0 ? (totPVal/totCost*100).toFixed(1)+'%' : '–';
-    const totTtRevenue  = sumTermRevenue(cafe24TiktokByDate, ttSince, ttUntil);
+    const totTtRevenue  = campaignsRevenue(ttTermData, sorted.map(c => c.name), ttSince, ttUntil);   // 표에 있는 캠페인만
     const totRealRoasTt = totCost>0 && totTtRevenue>0 ? (totTtRevenue/totCost*100).toFixed(1)+'%' : '–';
     document.getElementById('tiktokTfoot').innerHTML = `
         <tr class="total-row">
@@ -5041,9 +5056,9 @@ async function loadLiveSummary(platform, brand, range, kpiRowId, metaId, prodId,
         if (!raw) { clear(); if (metaEl) metaEl.textContent = '데이터 없음'; return; }
         const m = normLiveMetrics(raw);
         // 실제 ROAS = 카페24 실매출(해당 프리셋 기간합) ÷ 지출
-        const byDate = platform === 'tiktok' ? cafe24TiktokByDate : platform === 'google' ? cafe24GoogleByDate : {};
+        const lookup = platform === 'google' ? ggTermData : ttTermData;
         const rd = _rangeToDates(range);
-        const realRev = sumTermRevenue(byDate, rd.since, rd.until);
+        const realRev = campaignsRevenue(lookup, (data.campaigns || []).map(c => c.name), rd.since, rd.until);   // 선택 브랜드 캠페인만
         const realRoasPct = m.spend > 0 && realRev > 0 ? realRev / m.spend * 100 : 0;
         kpiEl.innerHTML = liveKpiCards(m, accent, realRoasPct);
         if (prodEl) prodEl.innerHTML = liveProductTable(data.campaigns, accent);

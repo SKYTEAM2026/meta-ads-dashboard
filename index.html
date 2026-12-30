@@ -1279,6 +1279,11 @@ async function refreshLiveRevenue() {
         if (!env || !env.enc) throw new Error('bad payload');
         const data = JSON.parse(await decryptPayload(env, DATA_PW));
         if (!REAL_ROAS) REAL_ROAS = {};
+        // 실시간 서버가 '캠페인||세트번호' 키를 안 주면(구버전 실행 중) 아침 스냅샷 값을 유지
+        for (const pf in (REAL_ROAS.by_term || {})) {
+            const nt = data.by_term[pf]; if (!nt || Object.keys(nt).some(k => k.includes('||'))) continue;
+            for (const k in REAL_ROAS.by_term[pf]) if (k.includes('||')) nt[k] = REAL_ROAS.by_term[pf][k];
+        }
         REAL_ROAS.by_term = data.by_term;
         REAL_ROAS.by_date = data.by_date;
         REAL_ROAS.period  = { since: data.since, until: data.until };
@@ -3277,9 +3282,12 @@ function ttTermData(name) {
     return cafe24TiktokByTerm[name] || cafe24TiktokByTerm[s] || (a ? cafe24TiktokByTerm[a] : undefined)
         || cafe24TiktokByTerm[name.toLowerCase()] || cafe24TiktokByTerm[s.toLowerCase()];
 }
-function ggTermData(name) {
+function ggTermData(name, campaign) {
     if (!name) return undefined;
     const s = name.replace(/\s*\(.*?\)\s*$/, '').trim();
+    // pmax 애셋그룹은 UTM이 '001'뿐이라 다른 브랜드 pmax와 겹침 → 반드시 '캠페인||번호' 키로만 찾는다(없으면 빈칸)
+    if (/^\d+$/.test(s)) return campaign
+        ? cafe24GoogleByTerm[campaign.replace(/\s*\(.*?\)\s*$/, '').trim().toLowerCase() + '||' + s] : undefined;
     return cafe24GoogleByTerm[name] || cafe24GoogleByTerm[s]
         || cafe24GoogleByTerm[name.toLowerCase()] || cafe24GoogleByTerm[s.toLowerCase()];
 }
@@ -3409,7 +3417,7 @@ function renderCsvCreativeTable(rows, tbodyId, tfootId, noDataId, barColor, cafe
         const cpm  = c.impr>0 ? fCur(c.cost/c.impr*1000) : (c.cost>0&&c.cpmW>0 ? fCur(c.cpmW/c.cost) : '–');
         const cpr  = c.conv>0 ? fCur(c.cost/c.conv) : '–';
         const roas = c.cost>0&&c.convVal>0 ? (c.convVal/c.cost*100).toFixed(1)+'%' : '–';
-        const realRev  = cafe24 ? sumTermRevenue(cafe24.lookup(c.adName), cSince, cUntil) : 0;
+        const realRev  = cafe24 ? sumTermRevenue(cafe24.lookup(c.adName, cafe24.campaignName), cSince, cUntil) : 0;
         let realRoas = c.cost>0 && realRev>0 ? (realRev/c.cost*100).toFixed(1)+'%' : '–', setTip = '';
         const setInfo = cafe24 && cafe24.allRows ? ttSetInfo(cafe24.campaignName, c.adGroup, cafe24.allRows) : null;
         if (setInfo && setInfo.cost > 0) {
@@ -3519,7 +3527,7 @@ function toggleCsvAdDaily(tr) {
     const days = Object.values(dayMap).sort((a,b) => a.date.localeCompare(b.date));
 
     // 실제 ROAS: 플랫폼별 광고명 term, 날짜별 매출
-    let adTermData = (tbodyId.startsWith('gg') ? ggTermData : ttTermData)(adName);
+    let adTermData = (tbodyId.startsWith('gg') ? ggTermData : ttTermData)(adName, rawRows[0].campaign);
     if (!adTermData && tbodyId.startsWith('tt')) {   // 소재 1개짜리 세트만 세트 매출 = 소재 매출
         const si = ttSetInfo(rawRows[0].campaign, adGroup, tiktokFilteredRawRows);
         if (si && si.n === 1) adTermData = si.data;

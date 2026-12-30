@@ -713,7 +713,7 @@
                     <h6 class="section-title mb-0"><i class="bi bi-broadcast me-1" style="color:var(--tiktok-pink);"></i>실시간 요약
                         <span style="font-size:11px;font-weight:600;color:var(--tiktok-pink);border:1px solid var(--tiktok-pink);border-radius:6px;padding:1px 6px;margin-left:4px;">API</span></h6>
                     <div class="d-flex align-items-center gap-2">
-                        <select id="ttLiveRange" class="form-select form-select-sm" style="width:auto;" onchange="loadTiktokLive()">
+                        <select id="ttLiveRange" class="form-select form-select-sm" style="width:auto;" title="위 요약 카드에만 적용" onchange="loadTiktokSummary()">
                             <option value="today">오늘</option>
                             <option value="yesterday">어제</option>
                             <option value="last_3d">최근 3일</option>
@@ -732,11 +732,20 @@
 
         <!-- TikTok Filter Bar -->
         <div class="filter-bar mb-4" id="tiktokFilterBar" style="display:none;">
-            <span class="filter-label">기간</span>
+            <span class="filter-label">캠페인 표 기간</span>
+            <select id="ttTblPreset" class="form-select form-select-sm" style="width:auto;" onchange="onTblPreset('tt')">
+                <option value="today">오늘</option>
+                <option value="yesterday">어제</option>
+                <option value="last_3d">최근 3일</option>
+                <option value="last_7d" selected>최근 7일</option>
+                <option value="last_14d">최근 14일</option>
+                <option value="last_30d">최근 30일</option>
+                <option value="">직접 지정</option>
+            </select>
             <input type="date" id="ttDateFrom" class="form-control form-control-sm" style="width:auto;" oninput="onTiktokDateInput()">
             <span style="color:var(--text-secondary);font-size:14px;padding:0 2px;user-select:none;">~</span>
             <input type="date" id="ttDateTo" class="form-control form-control-sm" style="width:auto;" oninput="onTiktokDateInput()">
-            <button class="btn-meta-apply" id="ttApplyBtn" onclick="applyTiktokFilters()" disabled>
+            <button class="btn-meta-apply" id="ttApplyBtn" onclick="applyTblPeriod('tt')" disabled>
                 <i class="bi bi-check2"></i> 적용
             </button>
             <span class="filter-divider">|</span>
@@ -824,7 +833,7 @@
                     <h6 class="section-title mb-0"><i class="bi bi-broadcast me-1" style="color:var(--google-blue);"></i>실시간 요약
                         <span style="font-size:11px;font-weight:600;color:var(--google-blue);border:1px solid var(--google-blue);border-radius:6px;padding:1px 6px;margin-left:4px;">API</span></h6>
                     <div class="d-flex align-items-center gap-2">
-                        <select id="ggLiveRange" class="form-select form-select-sm" style="width:auto;" onchange="loadGoogleLive()">
+                        <select id="ggLiveRange" class="form-select form-select-sm" style="width:auto;" title="위 요약 카드에만 적용" onchange="loadGoogleSummary()">
                             <option value="today">오늘</option>
                             <option value="yesterday">어제</option>
                             <option value="last_3d">최근 3일</option>
@@ -842,11 +851,20 @@
         </div>
 
         <div class="filter-bar mb-4" id="googleFilterBar" style="display:none;">
-            <span class="filter-label">기간</span>
+            <span class="filter-label">캠페인 표 기간</span>
+            <select id="ggTblPreset" class="form-select form-select-sm" style="width:auto;" onchange="onTblPreset('gg')">
+                <option value="today">오늘</option>
+                <option value="yesterday">어제</option>
+                <option value="last_3d">최근 3일</option>
+                <option value="last_7d" selected>최근 7일</option>
+                <option value="last_14d">최근 14일</option>
+                <option value="last_30d">최근 30일</option>
+                <option value="">직접 지정</option>
+            </select>
             <input type="date" id="ggDateFrom" class="form-control form-control-sm" style="width:auto;" oninput="onGoogleDateInput()">
             <span style="color:var(--text-secondary);font-size:14px;padding:0 2px;user-select:none;">~</span>
             <input type="date" id="ggDateTo" class="form-control form-control-sm" style="width:auto;" oninput="onGoogleDateInput()">
-            <button class="btn-meta-apply" id="ggApplyBtn" onclick="applyGoogleFilters()" disabled>
+            <button class="btn-meta-apply" id="ggApplyBtn" onclick="applyTblPeriod('gg')" disabled>
                 <i class="bi bi-check2"></i> 적용
             </button>
             <span class="filter-divider">|</span>
@@ -1196,15 +1214,8 @@ function parseCafe24CSV(text) {
     if (state.creativeInsights) renderCreativeTable(state.creativeInsights, state.adMap || {});
 }
 
-// 틱톡/구글 표의 '실제 ROAS' 매출 합산 기간 = 표 광고비와 같은 기간.
-// 날짜 칸이 비면 불러온 라이브 데이터(프리셋 기간)의 실제 날짜 범위를 사용 — 예전엔 전체(30일치 매출)를 더해 ROAS가 수십 배로 부풀었음.
-function _tblRange(pre) {
-    const f = document.getElementById(pre + 'DateFrom').value, t = document.getElementById(pre + 'DateTo').value;
-    const raw = pre === 'tt' ? (typeof tiktokRawRows !== 'undefined' ? tiktokRawRows : []) : (typeof googleRawRows !== 'undefined' ? googleRawRows : []);
-    let lo = null, hi = null;
-    for (const r of raw || []) { if (!r.date) continue; const d = r.date.replace(/[\/.]/g, '-'); if (!lo || d < lo) lo = d; if (!hi || d > hi) hi = d; }
-    return { since: f || lo || '0000-01-01', until: t || hi || '9999-12-31' };
-}
+// 틱톡/구글 표의 '실제 ROAS' 매출 합산 기간 = 표에 적용된 기간(광고비와 같은 날짜).
+function _tblRange(pre) { return _tblPeriod[pre] || { since: '0000-01-01', until: '9999-12-31' }; }
 
 // ── 카드·합계 줄용 실매출: by_date는 전 브랜드 합계라 계정 하나의 광고비로 나누면 부풀려짐 ──
 // 그 계정의 캠페인명으로 찾은 매출만 더한다(같은 매출 데이터는 한 번만).
@@ -3657,8 +3668,19 @@ function renderTiktokDetailKpis(rows, kpiRowId, type) {
         </div>`).join('');
 }
 
+// 행이 소재별이라 그대로 그리면 같은 날짜 막대가 소재 수만큼 나옴 → 하루 1개로 합산
+function _sumByDate(rows) {
+    const m = {};
+    for (const r of rows) {
+        if (!r.date) continue;
+        const o = m[r.date] ||= { date: r.date, cost: 0, purch: 0, purchVal: 0, conv: 0, convVal: 0 };
+        for (const k of ['cost', 'purch', 'purchVal', 'conv', 'convVal']) o[k] += r[k] || 0;
+    }
+    return Object.values(m).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 function renderTiktokDailyChart(rows) {
-    const sorted = [...rows].filter(r => r.date).sort((a,b) => (a.date||'').localeCompare(b.date||''));
+    const sorted = _sumByDate(rows);
     const wrap = document.getElementById('ttDailyChartWrap');
     if (sorted.length === 0) { wrap.style.display = 'none'; return; }
     wrap.style.display = '';
@@ -3884,7 +3906,7 @@ function toggleGoogleCampaignRow(row) {
         <div style="padding:16px 18px;">
             <!-- 일별 성과 -->
             <div class="ad-daily-header" style="padding:0 0 10px 0;"><i class="bi bi-calendar3"></i> 일별 성과
-                <span style="font-size:11px;font-weight:400;color:var(--text-secondary);margin-left:6px;">${dateRows.length ? dateRows.length + '일' : ''}</span>
+                <span style="font-size:11px;font-weight:400;color:var(--text-secondary);margin-left:6px;">${dateRows.length ? new Set(dateRows.map(r => r.date)).size + '일' : ''}</span>
             </div>
             <div class="row g-2 mb-4" id="ggDailyKpiRow"></div>
             <div class="chart-wrap mb-4" id="ggDailyChartWrap" style="display:none;"><canvas id="googleDailyChart"></canvas></div>
@@ -4022,7 +4044,7 @@ function renderGoogleDetailKpis(rows, kpiRowId, type) {
 }
 
 function renderGoogleDailyChart(rows) {
-    const sorted = [...rows].filter(r => r.date).sort((a,b) => (a.date||'').localeCompare(b.date||''));
+    const sorted = _sumByDate(rows);
     const wrap = document.getElementById('ggDailyChartWrap');
     if (sorted.length === 0) { wrap.style.display = 'none'; return; }
     wrap.style.display = '';
@@ -4533,7 +4555,89 @@ let tiktokHasAdName = false;
 //  날짜마다 since=D&until=D&level=ad 호출 → campaigns[].creatives[] 를
 //  {date, campaign, adName, metrics} 행으로 펼침 → 기존 렌더 그대로 작동
 // ═══════════════════════════════════════
-const _liveTblCache = {};   // 'platform|계정|range' → result 캐시
+// ── 틱톡/구글 캠페인 표 기간: 위 '실시간 요약'의 기간 선택과 별개. 여기 날짜만 하루씩 불러온다 ──
+const _tblPeriod = { tt: null, gg: null };   // 적용된 {since, until}
+const _tblSeq = { tt: 0, gg: 0 };            // 늦게 도착한 이전 요청 무시용
+const _liveDayCache = {};                    // 'platform|계정|날짜' → 하루 응답
+const _tblCfg = {
+    tt: { platform:'tiktok', color:'var(--tiktok-pink)', acct:() => tiktokActiveAccount, rows:(j, d) => _tiktokRowsFromDay(j, d), result:r => _tiktokResultFromRows(r), load:r => loadTiktokAccountData(r) },
+    gg: { platform:'google', color:'var(--google-blue)', acct:() => googleActiveAccount, rows:(j, d) => _googleRowsFromDay(j, d), result:r => _googleResultFromRows(r), load:r => loadGoogleData(r) },
+};
+function _setTblPeriod(pre, since, until) {
+    const lim = _rangeToDates('last_30d');   // 실제 매출 데이터가 최근 30일치라 그 밖은 실제 ROAS가 틀어짐
+    if (since > until) [since, until] = [until, since];
+    const clamp = d => d < lim.since ? lim.since : d > lim.until ? lim.until : d;
+    since = clamp(since); until = clamp(until);
+    _tblPeriod[pre] = { since, until };
+    for (const [id, v] of [['DateFrom', since], ['DateTo', until]]) {
+        const el = document.getElementById(pre + id);
+        el.min = lim.since; el.max = lim.until; el.value = v;
+    }
+    const sel = document.getElementById(pre + 'TblPreset');
+    const same = r => { const x = _rangeToDates(r); return x.since === since && x.until === until; };
+    sel.value = (sel.value && same(sel.value)) ? sel.value : ([...sel.options].map(o => o.value).find(v => v && same(v)) || '');
+    document.getElementById(pre + 'ApplyBtn').disabled = true;
+}
+function onTblPreset(pre) {
+    const v = document.getElementById(pre + 'TblPreset').value;
+    if (!v) { document.getElementById(pre + 'DateFrom').focus(); return; }
+    const r = _rangeToDates(v);
+    _setTblPeriod(pre, r.since, r.until);
+    _loadTables(pre);
+}
+function onTblDateInput(pre) {
+    const f = document.getElementById(pre + 'DateFrom').value, t = document.getElementById(pre + 'DateTo').value;
+    const p = _tblPeriod[pre] || {};
+    document.getElementById(pre + 'ApplyBtn').disabled = !f || !t || (f === p.since && t === p.until);
+}
+function applyTblPeriod(pre) {
+    const f = document.getElementById(pre + 'DateFrom').value, t = document.getElementById(pre + 'DateTo').value;
+    if (!f || !t) return;
+    _setTblPeriod(pre, f, t);
+    _loadTables(pre);
+}
+function _dayList(since, until) {
+    const out = [], [y, m, d] = since.split('-').map(Number);
+    for (let i = 0; i < 400; i++) { const x = _isoDay(new Date(y, m - 1, d + i)); if (x > until) break; out.push(x); }
+    return out;
+}
+async function _loadTables(pre, force) {
+    const c = _tblCfg[pre], acct = c.acct(), cfg = (LIVE_ACCT[c.platform] || {})[acct];
+    const area = document.getElementById(c.platform + 'UploadArea');
+    const seq = ++_tblSeq[pre];
+    if (pre === 'tt') tiktokData = null; else googleData = null;   // 불러오는 중 실시간 매출 갱신이 이전 기간 표를 다시 그리지 않게
+    if (!_tblPeriod[pre]) { const r = _rangeToDates('last_7d'); _setTblPeriod(pre, r.since, r.until); }
+    const msg = (color, html) => { area.style.display = ''; area.innerHTML = `<div style="padding:40px;text-align:center;color:${color};">${html}</div>`; };
+    document.getElementById(c.platform + 'Content').style.display = 'none';
+    document.getElementById(c.platform + 'UploadStatus').style.display = 'none';
+    document.getElementById(c.platform + 'FilterBar').style.display = '';   // 데이터가 없어도 기간은 바꿀 수 있어야 함
+    if (!cfg) { msg('var(--text-secondary)', 'API 키 없음'); return; }
+    const days = _dayList(_tblPeriod[pre].since, _tblPeriod[pre].until);
+    const key = d => c.platform + '|' + acct + '|' + d;
+    if (force) days.forEach(d => { delete _liveDayCache[key(d)]; });
+    let done = days.filter(d => _liveDayCache[key(d)]).length;
+    msg(c.color, `<div class="spinner-border" role="status" style="width:2rem;height:2rem;"></div><div style="margin-top:12px;font-weight:600;">라이브 데이터 불러오는 중… <span id="${pre}LiveProg">(${done}/${days.length}일)</span></div>`);
+    const failed = [];
+    await Promise.all(days.map(async d => {
+        if (_liveDayCache[key(d)]) return;
+        for (let i = 0; i < 2; i++) {
+            try { _liveDayCache[key(d)] = await _fetchLiveDay(c.platform, cfg, d); break; }
+            catch (_) { if (i) failed.push(d); }
+        }
+        done++;
+        const e = document.getElementById(pre + 'LiveProg');
+        if (e && seq === _tblSeq[pre]) e.textContent = `(${done}/${days.length}일)`;
+    }));
+    if (seq !== _tblSeq[pre]) return;   // 그 사이 브랜드·기간을 바꿨으면 버림
+    if (failed.length) {   // 일부 날짜만 빠진 합계를 정상처럼 보여주지 않는다
+        msg('#dc2626', `라이브 조회 실패: ${esc(failed.sort().join(', '))}<br><button class="btn-outline-meta btn-sm" style="margin-top:10px;padding:4px 12px;" onclick="_loadTables('${pre}')">다시 시도</button>`);
+        return;
+    }
+    let rows = [];
+    for (const d of days) { const j = _liveDayCache[key(d)]; if (j && j.campaigns) rows = rows.concat(c.rows(j, d)); }
+    if (!rows.length) { msg('var(--text-secondary)', '이 기간 데이터가 없습니다'); return; }
+    c.load(c.result(rows));
+}
 
 async function _fetchLiveDay(platform, cfg, day) {
     const url = `${LIVE_BASE}${platform}-daily?key=${encodeURIComponent(cfg.key)}&account=${encodeURIComponent(cfg.account)}&since=${day}&until=${day}&level=ad`;
@@ -4542,15 +4646,6 @@ async function _fetchLiveDay(platform, cfg, day) {
     return res.json();
 }
 
-// range → 정확한 날짜 목록(프록시 period 기준). daily[] 의 date 를 그대로 사용.
-async function _liveDateList(platform, cfg, range) {
-    const res = await fetch(`${LIVE_BASE}${platform}-daily?key=${encodeURIComponent(cfg.key)}&account=${encodeURIComponent(cfg.account)}&range=${encodeURIComponent(range)}&daily=1`);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const d = await res.json();
-    if (Array.isArray(d.daily) && d.daily.length) return d.daily.map(x => x.date).filter(Boolean).sort();
-    const p = d.period || {};
-    return p.start ? [p.start] : [];
-}
 
 function _tiktokRowsFromDay(data, day) {
     const out = [];
@@ -4594,36 +4689,7 @@ function _tiktokResultFromRows(rawRows) {
     return { campaigns, rawRows, hasDate:true, hasAdName:rawRows.some(r=>r.adName), hasStatus:_sts.length>0, statuses:_sts };
 }
 
-async function loadTiktokTables(range, force) {
-    const acct = tiktokActiveAccount;
-    const cfg = (LIVE_ACCT.tiktok || {})[acct];
-    const area = document.getElementById('tiktokUploadArea');
-    const ckey = 'tiktok|' + acct + '|' + range;
-    if (!cfg) { if (area) { area.style.display=''; area.innerHTML='<div style="padding:30px;text-align:center;color:var(--text-secondary);">API 키 없음</div>'; } return; }
-    if (!force && _liveTblCache[ckey]) { loadTiktokAccountData(_liveTblCache[ckey]); return; }
-    document.getElementById('tiktokContent').style.display = 'none';
-    document.getElementById('tiktokUploadStatus').style.display = 'none';
-    document.getElementById('tiktokFilterBar').style.display = 'none';
-    area.style.display = '';
-    area.innerHTML = '<div style="padding:40px;text-align:center;color:var(--tiktok-pink);"><div class="spinner-border" role="status" style="width:2rem;height:2rem;"></div><div style="margin-top:12px;font-weight:600;">라이브 데이터 불러오는 중… <span id="ttLiveProg"></span></div></div>';
-    try {
-        const days = await _liveDateList('tiktok', cfg, range);
-        let done = 0;
-        const prog = () => { const e = document.getElementById('ttLiveProg'); if (e) e.textContent = `(${done}/${days.length}일)`; };
-        prog();
-        const results = await Promise.all(days.map(d =>
-            _fetchLiveDay('tiktok', cfg, d).then(j => { done++; prog(); return { d, j }; })
-                                           .catch(() => { done++; prog(); return { d, j:null }; })));
-        let rows = [];
-        for (const { d, j } of results) if (j && j.campaigns) rows = rows.concat(_tiktokRowsFromDay(j, d));
-        if (!rows.length) { area.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text-secondary);">이 기간 데이터가 없습니다</div>'; return; }
-        const result = _tiktokResultFromRows(rows);
-        _liveTblCache[ckey] = result;
-        loadTiktokAccountData(result);
-    } catch (e) {
-        area.innerHTML = '<div style="padding:40px;text-align:center;color:#dc2626;">라이브 조회 실패: ' + esc(String(e && e.message || e)) + '</div>';
-    }
-}
+function loadTiktokTables(force) { return _loadTables('tt', force); }
 
 function loadTiktokAccountData(result) {
     tiktokData = result.campaigns;
@@ -4633,13 +4699,11 @@ function loadTiktokAccountData(result) {
     tiktokHasAdName = result.hasAdName;
     closeTiktokDetail();
     document.getElementById('tiktokFilterBar').style.display = '';
-    document.getElementById('ttDateFrom').value = '';
-    document.getElementById('ttDateTo').value = '';
-    document.getElementById('ttApplyBtn').disabled = true;
 
     // 상태 드롭다운 동적 구성 (구버전 localStorage 데이터 호환)
     const statuses = result.statuses ?? [...new Set(result.rawRows.map(r => r.status).filter(Boolean))];
     const sel = document.getElementById('ttStatusFilter');
+    const prevStatus = sel.value;
     sel.disabled = false;
     if (statuses.length) {
         sel.innerHTML = '<option value="">전체</option>' +
@@ -4647,8 +4711,7 @@ function loadTiktokAccountData(result) {
     } else {
         sel.innerHTML = '<option value="">전체</option><option value="집행중">집행중</option><option value="미집행">미집행</option>';
     }
-    sel.value = '';
-
+    sel.value = [...sel.options].some(o => o.value === prevStatus) ? prevStatus : '';   // 기간만 바꾸면 상태 선택은 유지
     applyTiktokFilters();
 }
 
@@ -4659,10 +4722,7 @@ function switchTiktokAccount(name) {
     loadTiktokLive();   // 요약(카드) + 테이블(목록·일별·소재별) 전부 프록시 라이브
 }
 
-function onTiktokDateInput() {
-    const from = document.getElementById('ttDateFrom').value;
-    const to   = document.getElementById('ttDateTo').value;
-    document.getElementById('ttApplyBtn').disabled = !(from || to);
+function onTiktokDateInput() { onTblDateInput('tt');
 }
 
 // 프록시엔 캠페인 ON/OFF 상태가 없음 → '최근 집행일(지출>0인 가장 최근 날짜)에 지출했는가'로 집행중/미집행 판정
@@ -4713,22 +4773,8 @@ function _statusBadge(status) {
 
 function applyTiktokFilters() {
     if (!tiktokData) return;
-    const fromVal  = document.getElementById('ttDateFrom').value;
-    const toVal    = document.getElementById('ttDateTo').value;
     const statusVal = document.getElementById('ttStatusFilter').value;
-
-    let rows = tiktokRawRows;
-
-    if (fromVal || toVal) {
-        rows = rows.filter(r => {
-            if (!r.date) return true;
-            const d = r.date.replace(/\//g, '-').replace(/\./g, '-');
-            if (fromVal && d < fromVal) return false;
-            if (toVal   && d > toVal)   return false;
-            return true;
-        });
-    }
-
+    let rows = tiktokRawRows;   // '적용'된 기간의 날짜만 불러온 행
     // 상태: 프록시가 status를 주면 진짜 토글(활성/일시중지), 없으면 집행중/미집행(최근 집행일 지출) 폴백
     const _hasReal = tiktokRawRows.some(r => r.status);
     const _deliv = _deliveryStatus(rows, 'cost');
@@ -5101,18 +5147,16 @@ async function loadLiveSummary(platform, brand, range, kpiRowId, metaId, prodId,
     }
 }
 
-function loadTiktokLive(force) {
+function loadTiktokSummary() {   // 위 기간 선택 → 요약 카드만
     const rangeEl = document.getElementById('ttLiveRange');
-    const range = rangeEl ? rangeEl.value : 'last_7d';
-    loadLiveSummary('tiktok', tiktokActiveAccount, range, 'ttLiveKpiRow', 'ttLiveMeta', 'ttLiveProducts', '#FE2C55');
-    loadTiktokTables(range, force);
+    loadLiveSummary('tiktok', tiktokActiveAccount, rangeEl ? rangeEl.value : 'last_7d', 'ttLiveKpiRow', 'ttLiveMeta', 'ttLiveProducts', '#FE2C55');
 }
-function loadGoogleLive(force) {
+function loadTiktokLive(force) { loadTiktokSummary(); loadTiktokTables(force); }
+function loadGoogleSummary() {   // 위 기간 선택 → 요약 카드만
     const rangeEl = document.getElementById('ggLiveRange');
-    const range = rangeEl ? rangeEl.value : 'last_7d';
-    loadLiveSummary('google', googleActiveAccount, range, 'ggLiveKpiRow', 'ggLiveMeta', 'ggLiveProducts', '#4285F4');
-    loadGoogleTables(range, force);
+    loadLiveSummary('google', googleActiveAccount, rangeEl ? rangeEl.value : 'last_7d', 'ggLiveKpiRow', 'ggLiveMeta', 'ggLiveProducts', '#4285F4');
 }
+function loadGoogleLive(force) { loadGoogleSummary(); loadGoogleTables(force); }
 let googleRawRows = [];
 let googleFilteredRawRows = [];
 let googleHasDate = false;
@@ -5162,36 +5206,7 @@ function _googleResultFromRows(rawRows) {
     return { campaigns, rawRows, hasDate:true, hasAdName:rawRows.some(r=>r.adName), hasStatus:_sts.length>0, statuses:_sts };
 }
 
-async function loadGoogleTables(range, force) {
-    const acct = googleActiveAccount;
-    const cfg = (LIVE_ACCT.google || {})[acct];
-    const area = document.getElementById('googleUploadArea');
-    const ckey = 'google|' + acct + '|' + range;
-    if (!cfg) { if (area) { area.style.display=''; area.innerHTML='<div style="padding:30px;text-align:center;color:var(--text-secondary);">API 키 없음</div>'; } return; }
-    if (!force && _liveTblCache[ckey]) { loadGoogleData(_liveTblCache[ckey]); return; }
-    document.getElementById('googleContent').style.display = 'none';
-    document.getElementById('googleUploadStatus').style.display = 'none';
-    document.getElementById('googleFilterBar').style.display = 'none';
-    area.style.display = '';
-    area.innerHTML = '<div style="padding:40px;text-align:center;color:var(--google-blue);"><div class="spinner-border" role="status" style="width:2rem;height:2rem;"></div><div style="margin-top:12px;font-weight:600;">라이브 데이터 불러오는 중… <span id="ggLiveProg"></span></div></div>';
-    try {
-        const days = await _liveDateList('google', cfg, range);
-        let done = 0;
-        const prog = () => { const e = document.getElementById('ggLiveProg'); if (e) e.textContent = `(${done}/${days.length}일)`; };
-        prog();
-        const results = await Promise.all(days.map(d =>
-            _fetchLiveDay('google', cfg, d).then(j => { done++; prog(); return { d, j }; })
-                                           .catch(() => { done++; prog(); return { d, j:null }; })));
-        let rows = [];
-        for (const { d, j } of results) if (j && j.campaigns) rows = rows.concat(_googleRowsFromDay(j, d));
-        if (!rows.length) { area.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text-secondary);">이 기간 데이터가 없습니다</div>'; return; }
-        const result = _googleResultFromRows(rows);
-        _liveTblCache[ckey] = result;
-        loadGoogleData(result);
-    } catch (e) {
-        area.innerHTML = '<div style="padding:40px;text-align:center;color:#dc2626;">라이브 조회 실패: ' + esc(String(e && e.message || e)) + '</div>';
-    }
-}
+function loadGoogleTables(force) { return _loadTables('gg', force); }
 
 function switchGoogleAccount(name) {
     googleActiveAccount = name;
@@ -5208,41 +5223,25 @@ function loadGoogleData(result) {
     googleHasAdName = result.hasAdName;
     closeGoogleDetail();
     document.getElementById('googleFilterBar').style.display = '';
-    document.getElementById('ggDateFrom').value = '';
-    document.getElementById('ggDateTo').value = '';
-    document.getElementById('ggApplyBtn').disabled = true;
     const statuses = result.statuses ?? [...new Set(result.rawRows.map(r => r.status).filter(Boolean))];
     const sel = document.getElementById('ggStatusFilter');
+    const prevStatus = sel.value;
     if (statuses.length) {
         sel.innerHTML = '<option value="">전체</option>' + statuses.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
     } else {
         sel.innerHTML = '<option value="">전체</option><option value="집행중">집행중</option><option value="미집행">미집행</option>';
     }
-    sel.value = '';
+    sel.value = [...sel.options].some(o => o.value === prevStatus) ? prevStatus : '';   // 기간만 바꾸면 상태 선택은 유지
     applyGoogleFilters();
 }
 
-function onGoogleDateInput() {
-    const f = document.getElementById('ggDateFrom').value;
-    const t = document.getElementById('ggDateTo').value;
-    document.getElementById('ggApplyBtn').disabled = !f && !t;
+function onGoogleDateInput() { onTblDateInput('gg');
 }
 
 function applyGoogleFilters() {
     if (!googleData) return;
-    const fromVal   = document.getElementById('ggDateFrom').value;
-    const toVal     = document.getElementById('ggDateTo').value;
     const statusVal = document.getElementById('ggStatusFilter').value;
-    let rows = googleRawRows;
-    if (fromVal || toVal) {
-        rows = rows.filter(r => {
-            if (!r.date) return true;
-            const d = r.date.replace(/\//g, '-').replace(/\./g, '-');
-            if (fromVal && d < fromVal) return false;
-            if (toVal   && d > toVal)   return false;
-            return true;
-        });
-    }
+    let rows = googleRawRows;   // '적용'된 기간의 날짜만 불러온 행
     // 상태: 프록시가 status를 주면 진짜 토글(활성/일시중지), 없으면 집행중/미집행(최근 집행일 지출) 폴백
     const _hasReal = googleRawRows.some(r => r.status);
     const _deliv = _deliveryStatus(rows, 'cost');
